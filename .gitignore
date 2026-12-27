@@ -1,0 +1,4 @@
+build/
+build-asan/
+*.geany
+.DS_Store
