@@ -1,6 +1,6 @@
 # libsslmac
 
-Librería en C++ para macOS con dos cifrados clásicos: **Vigenère** (sustitución) y **matriz de posiciones** (transposición). Versión portada desde IBM AIX.
+Librería en C++ para macOS con dos cifrados clásicos: **Vigenère** (sustitución) y **matriz de posiciones** (transposición). Versión portada desde IBM AIX y recreada para propósitos no comerciales.
 
 > **Aviso:** no es cifrado seguro. Sirve para aprender u ocultar texto a simple vista, no para proteger datos sensibles. A pesar del origen del nombre, no usa OpenSSL.
 
