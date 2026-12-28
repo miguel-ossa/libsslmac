@@ -106,7 +106,10 @@ extern "C" {
  |                                                             |
  | Definicion de constantes de error para "libicussl.so".      |
  |                                                             |
- | Errores codificados de -100001 a -199999                    |
+ | Errores codificados de -100001 a -100020                   |
+ | (LIBID_ICU = 1; los codes 001..020 son los definidos       |
+ | actualmente; el resto del rango -100001..-199999 queda     |
+ | reservado para errores futuros de esa libreria).           |
  |                                                             |
 \*-------------------------------------------------------------*/
 
@@ -221,7 +224,11 @@ extern "C" {
  |                                                             |
  | Definicion de constantes de error para "libsslmac.so".      |
  |                                                             |
- | Errores codificados de -200001 a -299999                    |
+ | Errores codificados de -200001 a -200024                   |
+ | (LIBID_SSL = 2; los codes 001..024 son los definidos       |
+ | actualmente y son los que documenta libsslmac.h; el resto  |
+ | del rango -200001..-299999 queda reservado para errores    |
+ | futuros de esta libreria).                                 |
  |                                                             |
  | Fuente unica de verdad: el texto de cada error se define    |
  | una sola vez en _LIBSSL_ERRMSG_xxx; el codigo (_ERRCOD) y   |

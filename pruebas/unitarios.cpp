@@ -54,7 +54,22 @@ static void auxiliares() {
   comprueba("fuente nula devuelve cero", cbl_length(nullptr, 10), size_t(0));
 
   grupo("hexToAscii: dos cifras hexadecimales a un carácter");
-  comprueba("'5' y '3' dan 'S'", hexToAscii('5', '3'), 'S');
+  comprueba("'5' y '3' dan 'S'", (int)hexToAscii('5', '3'), (int)'S');
+  comprueba("'0' y '0' dan 0", (int)hexToAscii('0', '0'), 0);
+  // Regresión del error 12 de la revisión: con char con signo los valores
+  // > 127 se truncaban; el retorno unsigned char y la comprobación de
+  // «stop» de strtol lo evitan sin depender de -funsigned-char.
+  comprueba("valores de más de 127 no se truncan: 'f' y 'f' dan 255",
+            (int)hexToAscii('f', 'f'), 255);
+  comprueba("cifras en minúscula: 'a' y '1' dan 161",
+            (int)hexToAscii('a', '1'), 161);
+  comprueba("cifra no hexadecimal: 'z' y 'z' dan 0", (int)hexToAscii('z', 'z'), 0);
+  comprueba("cifra no hexadecimal en el segundo: '5' y 'z' dan 0",
+            (int)hexToAscii('5', 'z'), 0);
+
+  grupo("Códigos de error: el rango real que documenta la cabecera");
+  comprueba("primer código SSL es -200001", (long)_LIBSSL_ERRCOD_001, -200001L);
+  comprueba("último código SSL es -200024", (long)_LIBSSL_ERRCOD_024, -200024L);
 }
 
 // ---------------------------------------------------------------- nombres de algoritmo
@@ -479,6 +494,28 @@ static void punterosNulos() {
   sslCryptoFree(&h);
 }
 
+// ---------------------------------------------------------------- límite interno
+// Regresión del error 10 de la revisión: la fuente redefinía los macros del
+// sistema _POSIX_ARG_MAX / _POSIX_SSIZE_MAX a 4096. Si alguna cabecera los
+// definía antes (valores reales ~9·10^18), el array interno de la matriz
+// se volvía gigante y la compilación fallaba según el orden de inclusión.
+// Ahora el array interno usa LIBSSL_MAX_LEN (4096), un límite propio de la
+// librería: aquí se comprueba que el límite sigue siendo exactamente 4096
+// posiciones y 4096 bytes de texto, de punta a punta con MATRIX_ALG.
+static void limiteInterno() {
+  handleCrypto h = sslCryptoNew();
+  long r;
+
+  grupo("Límite interno (LIBSSL_MAX_LEN): matriz y texto de exactamente 4096");
+  std::string m(4 * 4096 + 1, '0');
+  comprueba("generar matriz de 4096 posiciones", sslGenerateMatrix(h, 4096, u(m)), 16384L);
+  std::string texto(4096, 'a');
+  std::string c = aplicar(sslEncrypt, h, MAT, texto, 4096, r);
+  comprueba("cifrar 4096 bytes con la matriz: devuelve 4096", r, 4096L);
+  comprueba("el descifrado recupera el texto", aplicar(sslDecrypt, h, MAT, c, 4096, r), texto);
+  sslCryptoFree(&h);
+}
+
 // ---------------------------------------------------------------- handle limpio
 // Regresión del error 7 de la revisión: sslCryptoFree en la versión no-AIX
 // recibía el handle por valor, así que «hCrypto = NULL» no afectaba al
@@ -512,6 +549,7 @@ int main() {
   espaciosFinales();
   matrizSinCargar();
   punterosNulos();
+  limiteInterno();
   handleLimpio();
   printf("\n%d pruebas, %d fallos\n", total, fallos);
   return fallos ? 1 : 0;

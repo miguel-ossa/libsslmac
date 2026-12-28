@@ -35,14 +35,6 @@
 #else
 #include "libsslErrno.h" // IWYU pragma: export
 #endif // _AIX
-#undef DEBUG
-#define DEBUG 1
-#ifndef TRUE
-#define TRUE 1
-#endif // TRUE
-#ifndef FALSE
-#define FALSE 0
-#endif // FALSE
 
 class clsCrypto;
 
@@ -65,9 +57,13 @@ size_t cbl_length(char *sSource, size_t nSource);
  * @brief Convierte dos cifras hexadecimales en un carácter.
  * @param first  Primera cifra (p. ej. '5').
  * @param second Segunda cifra (p. ej. '3').
- * @return Carácter resultante (@c hexToAscii('5','3') devuelve 'S').
+ * @return Carácter resultante, en el rango 0..255
+ *         (@c hexToAscii('5','3') devuelve 'S'). El tipo @c unsigned char
+ *         garantiza que valores por encima de 127 no se truncan ni dependen
+ *         del signo de @c char del compilador del consumidor.
+ *         Si las cifras no son hexadecimales válidas, devuelve 0.
  */
-char hexToAscii(char first, char second);
+unsigned char hexToAscii(char first, char second);
 
 #ifdef _AIX
 // Wrapper COBOL. Mismo contrato que las funciones extern "C" no AIX

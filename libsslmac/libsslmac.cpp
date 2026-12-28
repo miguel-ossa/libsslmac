@@ -22,12 +22,11 @@ const char *str_alphabet_default =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%()*+-.";
 enum algorithms { MATRIX_ALG, VIGENERE_ALG };
 
-#ifndef _POSIX_ARG_MAX
-#define _POSIX_ARG_MAX 4096
-#endif
-#ifndef _POSIX_SSIZE_MAX
-#define _POSIX_SSIZE_MAX 4096
-#endif
+// El límite interno es LIBSSL_MAX_LEN (4096), un valor propio de la
+// librería. Antes se redefinían los macros del sistema _POSIX_ARG_MAX /
+// _POSIX_SSIZE_MAX a 4096 (error 10 de la revisión): si <unistd.h> los
+// definía antes, los valores reales (~9·10^18) convertían el array interno
+// en uno gigante y la compilación fallaba según el orden de inclusión.
 //
 // const char *m_ASCII_alphabet =
 // "ABCDEFGHIJKLMN�OPQRSTUVWXYZabcdefghijklmn�opqrstuvwxyz0123456789!#$%&'()*+-./";
@@ -71,25 +70,33 @@ size_t cbl_length(char *sSource, size_t nSource) {
 }
 
 /*
- *To convert 53 to the character 'S':
- *char returnVal = hexToString('5', '3');
+ * To convert the hex value 53 to the character 'S':
+ * unsigned char returnVal = hexToAscii('5', '3');
  */
-char hexToAscii(char first, char second) {
+unsigned char hexToAscii(char first, char second) {
   char hex[5], *stop;
   hex[0] = '0';
   hex[1] = 'x';
   hex[2] = first;
   hex[3] = second;
-  hex[4] = 0;
+  hex[4] = '\0';
 
-  return (char)strtol(hex, &stop, 16);
+  long value = strtol(hex, &stop, 16);
+
+  // Comprobar que las dos cifras son hexadecimales válidas (strtol consume
+  // todo el número hasta el terminador) y que el valor cabe en un byte.
+  // Si no lo son, se devuelve 0. Con unsigned char el resultado nunca se
+  // trunca, sin depender del signo de char del compilador del consumidor.
+  if (*stop != '\0' || value < 0 || value > 255)
+    return 0;
+  return (unsigned char)value;
 }
 
 //----------------------------------------------------------------------
 class clsCrypto {
 private:
   // Matrix
-  int m_matrixInts[_POSIX_SSIZE_MAX];
+  int m_matrixInts[LIBSSL_MAX_LEN];
   int m_lenMatrix;
 
   // Vigenere
@@ -194,14 +201,15 @@ long clsCrypto::SetParamVigenere(unsigned char *sAlphabet,
   char **rows = new char *[lenPassword];
   for (int i = 0; i < lenPassword; i++) {
     rows[i] = new char[tmpChars];
-    int idx = 0, found = FALSE;
+    int idx = 0;
+    bool found = false;
     for (; idx < tmpChars; idx++) {
       if (sPassword[i] == tmpAlphabet[idx]) {
-        found = TRUE;
+        found = true;
         break;
       }
     }
-    if (found == FALSE) {
+    if (!found) {
       for (int k = 0; k <= i; k++)
         delete[] rows[k];
       delete[] rows;
@@ -236,7 +244,8 @@ long clsCrypto::GenerateRandomMatrix(const int lenMatrix,
     return (_LIBSSL_ERRCOD_005);
   }
 
-  int number = 0, found = FALSE;
+  int number = 0;
+  bool found = false;
 
   m_lenMatrix = lenMatrix;
 
@@ -248,15 +257,15 @@ long clsCrypto::GenerateRandomMatrix(const int lenMatrix,
 
   for (int i = 0; i < m_lenMatrix; i++) {
     do {
-      found = FALSE;
+      found = false;
       number = (int)(rand() % m_lenMatrix);
       for (int j = 0; j < i; j++) {
         if (m_matrixInts[j] == number) {
-          found = TRUE;
+          found = true;
           break;
         }
       }
-    } while (found == TRUE);
+    } while (found);
     m_matrixInts[i] = number;
   }
   // Componer el string con la matriz para COBOL directamente en sMatrix
@@ -303,11 +312,11 @@ long clsCrypto::UseMatrix(unsigned char *sMatrix, size_t lenMatrix) {
   unsigned char myBridge[5];
   int j = 0;
 
-  for (int i = 0; i < (int)lenMatrix; i++, j++) {
-    myBridge[0] = sMatrix[i++];
-    myBridge[1] = sMatrix[i++];
-    myBridge[2] = sMatrix[i++];
-    myBridge[3] = sMatrix[i];
+  for (size_t i = 0; i < lenMatrix; i += 4, ++j) {
+    myBridge[0] = sMatrix[i];
+    myBridge[1] = sMatrix[i + 1];
+    myBridge[2] = sMatrix[i + 2];
+    myBridge[3] = sMatrix[i + 3];
     myBridge[4] = 0x00;
     m_matrixInts[j] = atoi((char *)myBridge);
   }
@@ -341,17 +350,17 @@ long clsCrypto::Encrypt(const unsigned char *sAlgorithm, size_t lenAlgorithm,
   }
 
   size_t algorithmLen = cbl_length((char *)sAlgorithm, lenAlgorithm);
-  bool swFound = FALSE;
+  bool swFound = false;
   int idxAlgorithm = 0;
   for (; idxAlgorithm < num_algorithms; idxAlgorithm++) {
     if ((strlen(str_algorithms[idxAlgorithm]) == algorithmLen) &&
         (memcmp(str_algorithms[idxAlgorithm], sAlgorithm, algorithmLen) == 0)) {
       // printf("Encontrado en elemento %d\n", idxAlgorithm);
-      swFound = TRUE;
+      swFound = true;
       break;
     }
   }
-  if (swFound == FALSE) {
+  if (!swFound) {
     return (_LIBSSL_ERRCOD_010);
   }
 
@@ -396,19 +405,19 @@ long clsCrypto::Encrypt(const unsigned char *sAlgorithm, size_t lenAlgorithm,
     strncpy((char *)mySource, (char *)sSource, myLenSource);
     // mySource = (unsigned char*) _strndup((char*)sSource, myLenSource);
     int i, j, k = 0;
-    bool swFoundVigenere = FALSE;
+    bool swFoundVigenere = false;
     for (i = 0; i < (int)myLenSource;
          i++) { // Recorremos uno a uno los caracteres del campo origen
-      swFoundVigenere = FALSE;
+      swFoundVigenere = false;
       for (j = 0; j < m_vigenere_chars;
            j++) { // Recorremos la matriz de caracteres Vigenere
         if (sSource[i] == m_ASCII_alphabet[j]) {
           myTarget[i] = m_arrayVigenere[k][j];
-          swFoundVigenere = TRUE;
+          swFoundVigenere = true;
           break;
         }
       }
-      if (swFoundVigenere == FALSE) { // Caracter no encontrado; se deja igual
+      if (!swFoundVigenere) { // Caracter no encontrado; se deja igual
         myTarget[i] = mySource[i];
       }
       k++;
@@ -460,17 +469,17 @@ long clsCrypto::Decrypt(const unsigned char *sAlgorithm, size_t lenAlgorithm,
   }
 
   size_t algorithmLen = cbl_length((char *)sAlgorithm, lenAlgorithm);
-  bool swFound = FALSE;
+  bool swFound = false;
   int idxAlgorithm = 0;
   for (; idxAlgorithm < num_algorithms; idxAlgorithm++) {
     if ((strlen(str_algorithms[idxAlgorithm]) == algorithmLen) &&
         (memcmp(str_algorithms[idxAlgorithm], sAlgorithm, algorithmLen) == 0)) {
       // printf("Encontrado en elemento %d\n", idxAlgorithm);
-      swFound = TRUE;
+      swFound = true;
       break;
     }
   }
-  if (swFound == FALSE) {
+  if (!swFound) {
     return (_LIBSSL_ERRCOD_017);
   }
 
@@ -531,19 +540,19 @@ long clsCrypto::Decrypt(const unsigned char *sAlgorithm, size_t lenAlgorithm,
 
     // temporal
     int i, j, k = 0;
-    bool swFoundVigenere = FALSE;
+    bool swFoundVigenere = false;
     for (i = 0; i < (int)lenSource;
          i++) { // Recorremos uno a uno los caracteres del campo origen
-      swFoundVigenere = FALSE;
+      swFoundVigenere = false;
       for (j = 0; j < m_vigenere_chars;
            j++) { // Recorremos la matriz de caracteres Vigenere
         if (mySource[i] == m_arrayVigenere[k][j]) {
           myTarget[i] = m_ASCII_alphabet[j];
-          swFoundVigenere = TRUE;
+          swFoundVigenere = true;
           break;
         }
       }
-      if (swFoundVigenere == FALSE) { // Caracter no encontrado; se deja igual
+      if (!swFoundVigenere) { // Caracter no encontrado; se deja igual
         myTarget[i] = mySource[i];
       }
       k++;
@@ -614,11 +623,6 @@ void sslCryptoFree(handleCrypto *hCrypto) {
 #else
 
 extern "C" {
-
-CLSCRYPTO_API long test(unsigned char *sPassword, const int lenPassword) {
-  strncpy((char *)sPassword, "hello", lenPassword);
-  return (long)1000;
-}
 
 CLSCRYPTO_API handleCrypto sslCryptoNew() { return (new clsCrypto()); }
 CLSCRYPTO_API long sslSetParamVigenere(handleCrypto hCrypto,
